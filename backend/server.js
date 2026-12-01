@@ -10,6 +10,7 @@ require("dotenv").config();
 const Booking = require("./models/Booking");
 const Admin = require("./models/Admin");
 const verifyAdmin = require("./middleware/authMiddleware");
+const Service = require("./models/Service");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -30,6 +31,108 @@ app.get("/api/health", (req, res) => {
     message: "ServiceSpot backend is running!"
   });
 });
+
+
+
+
+ // Get All Active Services
+app.get("/api/services", async (req, res) => {
+  try {
+    const services = await Service.find({
+      isActive: true
+    }).sort({ name: 1 });
+
+    res.status(200).json({
+      success: true,
+      count: services.length,
+      services
+    });
+
+  } catch (error) {
+    console.error("Fetch services error:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch services"
+    });
+  }
+});
+
+
+
+
+
+ // Add New Service - Admin Only
+app.post("/api/services", verifyAdmin, async (req, res) => {
+  try {
+    const { name, description, category } = req.body || {};
+
+    // Check required fields
+    if (
+      typeof name !== "string" ||
+      typeof category !== "string" ||
+      !name.trim() ||
+      !category.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Service name and category are required"
+      });
+    }
+
+    // Check description
+    if (
+      description !== undefined &&
+      typeof description !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service description"
+      });
+    }
+
+    // Create service
+    const service = new Service({
+      name: name.trim(),
+      description: description?.trim() || "",
+      category: category.trim()
+    });
+
+    const savedService = await service.save();
+
+    res.status(201).json({
+      success: true,
+      message: "Service added successfully",
+      service: savedService
+    });
+
+  } catch (error) {
+    // Handle duplicate service names
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "This service already exists"
+      });
+    }
+
+    // Handle validation errors
+    if (error.name === "ValidationError") {
+      return res.status(400).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    console.error("Add service error:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to add service"
+    });
+  }
+});
+
+
 
 // Create Booking - Public
 app.post("/api/bookings", async (req, res) => {
