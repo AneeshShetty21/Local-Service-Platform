@@ -7,6 +7,8 @@ import App from './App.jsx'
 import Admin from './Admin.jsx'
 import Login from './Login.jsx'
 import ProtectedRoute from './ProtectedRoute.jsx'
+import ProviderRegister from "./ProviderRegister";
+
 
 console.log("SERVICESPOT ROUTER LOADED");
 
@@ -25,6 +27,10 @@ createRoot(document.getElementById('root')).render(
             </ProtectedRoute>
           }
         />
+        <Route
+        path="/provider-register"
+        element={<ProviderRegister />}
+       />
       </Routes>
     </BrowserRouter>
   </StrictMode>,

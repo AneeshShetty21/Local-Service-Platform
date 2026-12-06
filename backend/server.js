@@ -11,6 +11,7 @@ const Booking = require("./models/Booking");
 const Admin = require("./models/Admin");
 const verifyAdmin = require("./middleware/authMiddleware");
 const Service = require("./models/Service");
+const Provider = require("./models/Provider");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -131,6 +132,215 @@ app.post("/api/services", verifyAdmin, async (req, res) => {
     });
   }
 });
+
+
+
+
+
+ // Provider Registration
+app.post("/api/providers/register", async (req, res) => {
+  try {
+    const {
+      fullName,
+      email,
+      phone,
+      password,
+      services,
+      experienceYears,
+      city,
+      serviceAreas,
+      description
+    } = req.body || {};
+
+    // Validate required fields
+    if (
+      typeof fullName !== "string" ||
+      typeof email !== "string" ||
+      typeof phone !== "string" ||
+      typeof password !== "string" ||
+      !fullName.trim() ||
+      !email.trim() ||
+      !phone.trim() ||
+      !password
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide all required registration details"
+      });
+    }
+
+    // Validate name
+    if (fullName.trim().length < 3 || fullName.trim().length > 50) {
+      return res.status(400).json({
+        success: false,
+        message: "Name must contain 3 to 50 characters"
+      });
+    }
+
+    // Validate email format
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(email.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address"
+      });
+    }
+
+    // Validate password
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must contain at least 8 characters"
+      });
+    }
+
+    // Validate phone number
+    if (!/^\+?[0-9]{10,15}$/.test(phone.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid phone number"
+      });
+    }
+
+    // Validate services
+    if (!Array.isArray(services) || services.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select at least one service"
+      });
+    }
+
+    if (
+      services.some(
+        (serviceId) =>
+          typeof serviceId !== "string" ||
+          !mongoose.Types.ObjectId.isValid(serviceId)
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service selection"
+      });
+    }
+
+    // Validate experience
+    const experience = Number(experienceYears);
+
+    if (
+      experienceYears === "" ||
+      experienceYears === null ||
+      experienceYears === undefined ||
+      !Number.isInteger(experience) ||
+      experience < 0 ||
+      experience > 60
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter valid experience in years"
+      });
+    }
+
+    // Validate city
+    if (typeof city !== "string" || !city.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "City is required"
+      });
+    }
+
+    // Validate optional fields
+    if (
+      (description !== undefined && typeof description !== "string") ||
+      (serviceAreas !== undefined && !Array.isArray(serviceAreas)) ||
+      (Array.isArray(serviceAreas) &&
+        serviceAreas.some(area => typeof area !== "string"))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid optional registration details"
+      });
+    }
+
+    // Check whether selected services exist and are active
+    const activeServices = await Service.find({
+      _id: { $in: services },
+      isActive: true
+    });
+
+    const uniqueServiceIds = [...new Set(services)];
+
+    if (activeServices.length !== uniqueServiceIds.length) {
+      return res.status(400).json({
+        success: false,
+        message: "One or more selected services are invalid or inactive"
+      });
+    }
+
+    // Check duplicate email
+    const existingProvider = await Provider.findOne({
+      email: email.trim().toLowerCase()
+    });
+
+    if (existingProvider) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email already exists"
+      });
+    }
+
+    // Create provider
+    const provider = new Provider({
+      fullName: fullName.trim(),
+      email: email.trim().toLowerCase(),
+      phone: phone.trim(),
+      password,
+      services: uniqueServiceIds,
+      experienceYears: experience,
+      city: city.trim(),
+      serviceAreas: (serviceAreas || [])
+        .map(area => area.trim())
+        .filter(Boolean),
+      description: description?.trim() || "",
+      status: "Pending"
+    });
+
+    await provider.save();
+
+    res.status(201).json({
+      success: true,
+      message: "Registration successful. Waiting for admin approval."
+    });
+
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email already exists"
+      });
+    }
+
+    if (error.name === "ValidationError") {
+      return res.status(400).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    console.error("Provider registration error:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Provider registration failed"
+    });
+  }
+});
+
+
+
+
+
+
 
 
 
