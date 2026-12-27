@@ -1,6 +1,6 @@
-
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import ProviderRequests from "./ProviderRequests";
 import "./App.css";
 
 function Admin() {
@@ -175,6 +175,11 @@ function Admin() {
         <a href="#bookings" className="sidebar-link">
           <span>▤</span>
           Bookings
+        </a>
+
+        <a href="#providers" className="sidebar-link">
+          <span>☺</span>
+          Providers
         </a>
 
         <div className="sidebar-bottom">
@@ -384,6 +389,8 @@ function Admin() {
               </div>
             )}
           </section>
+
+          <ProviderRequests />
         </section>
 
         <footer className="admin-footer">

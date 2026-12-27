@@ -469,6 +469,104 @@ app.get("/api/bookings", verifyAdmin, async (req, res) => {
   }
 });
 
+
+
+ // Get All Pending Providers - Admin Only
+app.get("/api/providers/pending", verifyAdmin, async (req, res) => {
+  try {
+    const providers = await Provider.find({
+      status: "Pending"
+    })
+      .select("-password")
+      .populate("services", "name category")
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: providers.length,
+      providers
+    });
+
+  } catch (error) {
+    console.error("Fetch pending providers error:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch pending providers"
+    });
+  }
+});
+
+
+// Approve or Reject a Provider - Admin Only
+app.patch("/api/providers/:id/status", verifyAdmin, async (req, res) => {
+  try {
+    const { status } = req.body || {};
+
+    if (!["Approved", "Rejected"].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Status must be Approved or Rejected"
+      });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid provider ID"
+      });
+    }
+
+    const provider = await Provider.findByIdAndUpdate(
+      req.params.id,
+      { status },
+      { returnDocument: "after", runValidators: true }
+    ).select("-password");
+
+    if (!provider) {
+      return res.status(404).json({
+        success: false,
+        message: "Provider not found"
+      });
+    }
+
+    res.json({
+      success: true,
+      message: `Provider ${status.toLowerCase()} successfully`,
+      provider
+    });
+
+  } catch (error) {
+    console.error("Update provider error:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to update provider status"
+    });
+  }
+});
+
+
+// Get Approved Providers - Public
+app.get("/api/providers", async (req, res) => {
+  try {
+    const providers = await Provider.find({ status: "Approved" })
+      .select("fullName services experienceYears city serviceAreas description")
+      .populate("services", "name")
+      .sort({ createdAt: -1 });
+
+    res.json({ success: true, providers });
+  } catch (error) {
+    console.error("Fetch providers error:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch providers"
+    });
+  }
+});
+
+
+
 // Update Booking Status - Admin Only
 app.patch(
   "/api/bookings/:id/status",

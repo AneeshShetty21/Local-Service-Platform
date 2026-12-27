@@ -1,33 +1,5 @@
-
 import { useState, useEffect } from "react";
 import "./App.css";
-
-const providers = [
-  {
-    name: "Ravi Kumar",
-    service: "Plumbing",
-    category: "Home Maintenance",
-    rating: "4.9",
-    price: "From ₹299",
-    initials: "RK",
-  },
-  {
-    name: "Priya Services",
-    service: "Home Cleaning",
-    category: "Cleaning Services",
-    rating: "4.8",
-    price: "From ₹499",
-    initials: "PS",
-  },
-  {
-    name: "Arun Electricals",
-    service: "Electrical Repair",
-    category: "Home Maintenance",
-    rating: "4.9",
-    price: "From ₹249",
-    initials: "AE",
-  },
-];
 
 const categoryIcons = {
   "Home Maintenance": "🔧",
@@ -36,6 +8,19 @@ const categoryIcons = {
   "Moving and Relocation": "🚚",
   "Other Local Services": "🏠",
 };
+
+function getInitials(name) {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join("");
+}
+
+function serviceNames(provider) {
+  return provider.services.map((service) => service.name).join(", ");
+}
 
 function App() {
   const [search, setSearch] = useState("");
@@ -51,14 +36,15 @@ function App() {
   const [servicesLoading, setServicesLoading] = useState(true);
   const [servicesError, setServicesError] = useState("");
 
+  const [providers, setProviders] = useState([]);
+  const [providersLoading, setProvidersLoading] = useState(true);
+  const [providersError, setProvidersError] = useState("");
+
   // Fetch services from MongoDB
   useEffect(() => {
     async function fetchServices() {
       try {
-        const response = await fetch(
-          "http://localhost:5000/api/services"
-        );
-
+        const response = await fetch("http://localhost:5000/api/services");
         const data = await response.json();
 
         if (!response.ok || !data.success) {
@@ -76,6 +62,28 @@ function App() {
     fetchServices();
   }, []);
 
+  // Fetch approved providers from MongoDB
+  useEffect(() => {
+    async function fetchProviders() {
+      try {
+        const response = await fetch("http://localhost:5000/api/providers");
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Failed to load providers");
+        }
+
+        setProviders(data.providers);
+      } catch (error) {
+        setProvidersError(error.message);
+      } finally {
+        setProvidersLoading(false);
+      }
+    }
+
+    fetchProviders();
+  }, []);
+
   // Generate categories dynamically
   const categories = [
     ...new Set(services.map((service) => service.category)),
@@ -87,53 +95,113 @@ function App() {
     ).length} services available`,
   }));
 
-  // Filter categories
   const filteredCategories = categories.filter((category) =>
     category.name.toLowerCase().includes(search.toLowerCase())
   );
 
-  // Filter individual services by selected category
   const filteredServices = services.filter(
     (service) =>
       service.category === selectedCategory &&
-      (
-        service.name.toLowerCase().includes(search.toLowerCase()) ||
-        service.description.toLowerCase().includes(search.toLowerCase())
-      )
+      (service.name.toLowerCase().includes(search.toLowerCase()) ||
+        (service.description || "")
+          .toLowerCase()
+          .includes(search.toLowerCase()))
   );
 
-  // Filter providers
+  // Filter providers by search, category and selected service
   const filteredProviders = providers.filter((provider) => {
-    const matchesSearch =
-      provider.name.toLowerCase().includes(search.toLowerCase()) ||
-      provider.service.toLowerCase().includes(search.toLowerCase());
+    const text = `${provider.fullName} ${serviceNames(provider)} ${provider.city}`;
+
+    const matchesSearch = text.toLowerCase().includes(search.toLowerCase());
 
     const matchesCategory =
       selectedCategory === "All" ||
-      provider.category === selectedCategory;
+      provider.services.some((offered) =>
+        services.some(
+          (service) =>
+            service._id === offered._id &&
+            service.category === selectedCategory
+        )
+      );
 
-    return matchesSearch && matchesCategory;
+    const matchesService =
+      !selectedService ||
+      provider.services.some((offered) => offered._id === selectedService._id);
+
+    return matchesSearch && matchesCategory && matchesService;
   });
+
+  function closeProvider() {
+    setSelectedProvider(null);
+    setShowBooking(false);
+    setBookingError("");
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setSelectedCategory("All");
+    setSelectedService(null);
+    closeProvider();
+  }
 
   function handleSearch(event) {
     event.preventDefault();
     setSelectedCategory("All");
     setSelectedService(null);
-    setSelectedProvider(null);
+    closeProvider();
   }
 
-  // Select a category
   function handleCategoryClick(categoryName) {
     setSearch("");
     setSelectedCategory(categoryName);
     setSelectedService(null);
-    setSelectedProvider(null);
+    closeProvider();
   }
 
-  // Select an individual service
   function handleServiceClick(service) {
     setSelectedService(service);
-    setSelectedProvider(null);
+    closeProvider();
+  }
+
+  async function handleBooking(event) {
+    event.preventDefault();
+
+    setBookingLoading(true);
+    setBookingError("");
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+
+    const bookingData = {
+      customerName: formData.get("customerName"),
+      address: formData.get("address"),
+      service: formData.get("service"),
+      bookingDate: formData.get("date"),
+      requirements: formData.get("requirements"),
+    };
+
+    try {
+      const response = await fetch("http://localhost:5000/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bookingData),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Booking failed.");
+      }
+
+      alert("Booking saved successfully!");
+
+      form.reset();
+      setShowBooking(false);
+    } catch (error) {
+      setBookingError(error.message || "Could not connect to the backend.");
+    } finally {
+      setBookingLoading(false);
+    }
   }
 
   return (
@@ -154,9 +222,7 @@ function App() {
 
         <button
           className="provider-button"
-          onClick={() =>
-            alert("Provider registration will be added in a future step!")
-          }
+          onClick={() => window.location.assign("/provider-register")}
         >
           Become a provider
         </button>
@@ -165,9 +231,7 @@ function App() {
       <main>
         {/* Hero Section */}
         <section className="hero" id="home">
-          <span className="eyebrow">
-            YOUR NEIGHBOURHOOD, MADE EASIER
-          </span>
+          <span className="eyebrow">YOUR NEIGHBOURHOOD, MADE EASIER</span>
 
           <h1>
             Local help.
@@ -211,9 +275,7 @@ function App() {
               <p>Find the right person for the job.</p>
             </div>
 
-            <span className="section-count">
-              {services.length} services
-            </span>
+            <span className="section-count">{services.length} services</span>
           </div>
 
           {servicesLoading && (
@@ -234,18 +296,10 @@ function App() {
                   <button
                     className="category-card"
                     key={category.name}
-                    onClick={() =>
-                      handleCategoryClick(category.name)
-                    }
+                    onClick={() => handleCategoryClick(category.name)}
                   >
-                    <span className="category-icon">
-                      {category.icon}
-                    </span>
-
-                    <span className="category-name">
-                      {category.name}
-                    </span>
-
+                    <span className="category-icon">{category.icon}</span>
+                    <span className="category-name">{category.name}</span>
                     <span className="category-description">
                       {category.description}
                     </span>
@@ -265,25 +319,12 @@ function App() {
                 <div className="service-list">
                   <div className="section-heading">
                     <div>
-                      <span className="eyebrow">
-                        AVAILABLE SERVICES
-                      </span>
-
+                      <span className="eyebrow">AVAILABLE SERVICES</span>
                       <h2>{selectedCategory}</h2>
-
-                      <p>
-                        Choose the service you need.
-                      </p>
+                      <p>Choose the service you need.</p>
                     </div>
 
-                    <button
-                      className="text-button"
-                      onClick={() => {
-                        setSelectedCategory("All");
-                        setSelectedService(null);
-                        setSearch("");
-                      }}
-                    >
+                    <button className="text-button" onClick={clearFilters}>
                       Back to categories ↗
                     </button>
                   </div>
@@ -295,17 +336,10 @@ function App() {
                         key={service._id}
                         onClick={() => handleServiceClick(service)}
                       >
-                        <span className="category-icon">
-                          🛠️
-                        </span>
-
-                        <span className="category-name">
-                          {service.name}
-                        </span>
-
+                        <span className="category-icon">🛠️</span>
+                        <span className="category-name">{service.name}</span>
                         <span className="category-description">
-                          {service.description ||
-                            "Professional local service"}
+                          {service.description || "Professional local service"}
                         </span>
                       </button>
                     ))}
@@ -321,14 +355,8 @@ function App() {
                   {selectedService && (
                     <div className="provider-details">
                       <h2>{selectedService.name}</h2>
-
-                      <p>
-                        Category: {selectedService.category}
-                      </p>
-
-                      <p>
-                        {selectedService.description}
-                      </p>
+                      <p>Category: {selectedService.category}</p>
+                      <p>{selectedService.description}</p>
 
                       <button
                         className="search-button"
@@ -356,28 +384,15 @@ function App() {
         </section>
 
         {/* Providers Section */}
-        <section
-          className="section providers-section"
-          id="providers"
-        >
+        <section className="section providers-section" id="providers">
           <div className="section-heading">
             <div>
               <span className="eyebrow">MEET THE PROFESSIONALS</span>
               <h2>Featured providers</h2>
-              <p>
-                Discover professionals for your everyday needs.
-              </p>
+              <p>Discover professionals for your everyday needs.</p>
             </div>
 
-            <button
-              className="text-button"
-              onClick={() => {
-                setSearch("");
-                setSelectedCategory("All");
-                setSelectedService(null);
-                setSelectedProvider(null);
-              }}
-            >
+            <button className="text-button" onClick={clearFilters}>
               Clear filters ↗
             </button>
           </div>
@@ -385,38 +400,46 @@ function App() {
           {selectedCategory !== "All" && (
             <p className="filter-note">
               Showing providers for:{" "}
-              <strong>{selectedCategory}</strong>
+              <strong>{selectedService?.name || selectedCategory}</strong>
+            </p>
+          )}
+
+          {providersLoading && (
+            <p className="empty-state">Loading providers...</p>
+          )}
+
+          {providersError && (
+            <p className="empty-state" role="alert">
+              {providersError}
             </p>
           )}
 
           <div className="provider-grid">
             {filteredProviders.map((provider) => (
-              <article
-                className="provider-card"
-                key={provider.name}
-              >
+              <article className="provider-card" key={provider._id}>
                 <div className="provider-top">
                   <div className="provider-avatar">
-                    {provider.initials}
+                    {getInitials(provider.fullName)}
                   </div>
 
                   <span className="rating">
-                    ★ {provider.rating}
+                    {provider.experienceYears} yrs exp
                   </span>
                 </div>
 
-                <h3>{provider.name}</h3>
+                <h3>{provider.fullName}</h3>
 
-                <p className="provider-service">
-                  {provider.service}
-                </p>
+                <p className="provider-service">{serviceNames(provider)}</p>
 
                 <div className="provider-bottom">
-                  <span>{provider.price}</span>
+                  <span>{provider.city}</span>
 
                   <button
                     className="view-button"
-                    onClick={() => setSelectedProvider(provider)}
+                    onClick={() => {
+                      closeProvider();
+                      setSelectedProvider(provider);
+                    }}
                   >
                     View
                   </button>
@@ -425,24 +448,31 @@ function App() {
             ))}
           </div>
 
-          {filteredProviders.length === 0 && (
-            <p className="empty-state">
-              No providers found. Try another search or clear your filters.
-            </p>
-          )}
+          {!providersLoading &&
+            !providersError &&
+            filteredProviders.length === 0 && (
+              <p className="empty-state">
+                No providers found. Try another search or clear your filters.
+              </p>
+            )}
 
           {/* Provider Details */}
           {selectedProvider && (
             <div className="provider-details">
               <h2>Provider Details</h2>
+              <h3>{selectedProvider.fullName}</h3>
+              <p>Services: {serviceNames(selectedProvider)}</p>
+              <p>City: {selectedProvider.city}</p>
 
-              <h3>{selectedProvider.name}</h3>
+              {selectedProvider.serviceAreas?.length > 0 && (
+                <p>Areas: {selectedProvider.serviceAreas.join(", ")}</p>
+              )}
 
-              <p>Service: {selectedProvider.service}</p>
+              <p>Experience: {selectedProvider.experienceYears} years</p>
 
-              <p>Rating: ★ {selectedProvider.rating}</p>
-
-              <p>{selectedProvider.price}</p>
+              {selectedProvider.description && (
+                <p>{selectedProvider.description}</p>
+              )}
 
               <button
                 className="search-button"
@@ -451,10 +481,7 @@ function App() {
                 Book Service
               </button>
 
-              <button
-                className="view-button"
-                onClick={() => setSelectedProvider(null)}
-              >
+              <button className="view-button" onClick={closeProvider}>
                 Back to providers
               </button>
             </div>
@@ -466,67 +493,30 @@ function App() {
               <h2>Book a Service</h2>
 
               <p>
-                Provider:{" "}
-                <strong>{selectedProvider.name}</strong>
+                Provider: <strong>{selectedProvider.fullName}</strong>
               </p>
 
-              <p>Service: {selectedProvider.service}</p>
-
-              <form
-                onSubmit={async (event) => {
-                  event.preventDefault();
-
-                  setBookingLoading(true);
-                  setBookingError("");
-
-                  const form = event.currentTarget;
-                  const formData = new FormData(form);
-
-                  const bookingData = {
-                    customerName: formData.get("customerName"),
-                    address: formData.get("address"),
-                    service: selectedProvider.service,
-                    bookingDate: formData.get("date"),
-                    requirements: formData.get("requirements"),
-                  };
-
-                  try {
-                    const response = await fetch(
-                      "http://localhost:5000/api/bookings",
-                      {
-                        method: "POST",
-                        headers: {
-                          "Content-Type": "application/json",
-                        },
-                        body: JSON.stringify(bookingData),
-                      }
-                    );
-
-                    const data = await response.json();
-
-                    if (!response.ok || !data.success) {
-                      throw new Error(
-                        data.message || "Booking failed."
-                      );
+              <form key={selectedProvider._id} onSubmit={handleBooking}>
+                <label>
+                  Service
+                  <select
+                    name="service"
+                    defaultValue={
+                      selectedService?.name ||
+                      selectedProvider.services[0]?.name
                     }
+                    required
+                  >
+                    {selectedProvider.services.map((service) => (
+                      <option key={service._id} value={service.name}>
+                        {service.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
-                    alert("Booking saved successfully!");
-
-                    form.reset();
-                    setShowBooking(false);
-                  } catch (error) {
-                    setBookingError(
-                      error.message ||
-                        "Could not connect to the backend."
-                    );
-                  } finally {
-                    setBookingLoading(false);
-                  }
-                }}
-              >
                 <label>
                   Your name
-
                   <input
                     type="text"
                     name="customerName"
@@ -537,7 +527,6 @@ function App() {
 
                 <label>
                   Service address
-
                   <input
                     type="text"
                     name="address"
@@ -548,7 +537,6 @@ function App() {
 
                 <label>
                   Preferred date
-
                   <input
                     type="date"
                     name="date"
@@ -559,7 +547,6 @@ function App() {
 
                 <label>
                   Additional requirements
-
                   <textarea
                     name="requirements"
                     placeholder="Describe what you need (optional)"
@@ -578,9 +565,7 @@ function App() {
                   className="search-button"
                   disabled={bookingLoading}
                 >
-                  {bookingLoading
-                    ? "Submitting..."
-                    : "Submit Booking"}
+                  {bookingLoading ? "Submitting..." : "Submit Booking"}
                 </button>
 
                 <button
@@ -603,7 +588,6 @@ function App() {
       <footer className="footer">
         <a className="brand" href="#home">
           <span className="brand-icon">S</span>
-
           <span>
             Service<span className="brand-accent">Spot</span>
           </span>
